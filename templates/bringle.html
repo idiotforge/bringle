@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bringle!</title>
+  <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  <style>
+    body {
+      background-color: #111;
+      background-image:
+        linear-gradient(45deg, #000 25%, transparent 25%), 
+        linear-gradient(135deg, #000 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #000 75%),
+        linear-gradient(135deg, transparent 75%, #000 75%);
+      background-size:100px 100px;
+      background-position:0 0, 50px 0, 50px 50px, 10 50px;
+      color: #ddd;
+      font-family: Arial, Helvetica, sans-serif;
+      overflow: hidden;
+      scrollbar-width: thin;
+      scrollbar-color: #ddd #00000000;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      position: absolute;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+    }
+    .content {
+      text-align: center;
+    }
+    input {
+      appearance: none;
+      background-color: #000;
+      border: none;
+      font-size: 24px;
+      padding: 10px;
+      color: #ddd;
+      width: 900px;
+    }
+    input:focus {
+      outline: 1px solid #ff9a00;
+      outline-offset: -1px;
+    }
+    ul {
+      max-height: 120px;
+      margin: 0px;
+      margin-left: 30px;
+      width: 880px;
+      padding: 10px;
+      position: absolute;
+      background: #000000cc;
+      text-align: left;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    ul li {
+      list-style: none;
+      font-size: 20px;
+      position: relative;
+      cursor: pointer;
+      margin-bottom: 10px;
+      color: #ddd;
+    }
+    ul li:hover, ul li:focus {
+      color: #ff9a00;
+    }
+    mark {
+      background: none;
+      color: #ff9a00;
+    }
+    #imgbox {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 960px;
+      height: 540px;
+      background: #111;
+    }
+    #img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #loadingspinner {
+      position: absolute;
+      left: calc(50% - 15px);
+      width: 30px;
+      height: 30px;
+      border: 4px solid #ddd;
+      border-top-color: #00000000;
+      border-radius: 50%;
+      animation: spin 2s linear infinite;
+      top: 255px
+    }
+    #loading {
+      background-color: #000000cc;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      place-items: center;
+      text-align: center;
+    }
+    #loadingtext {
+      margin-top: 300px;
+      text-align: center;
+      color: #ddd;
+    }
+    img[src=""],img.is_error {
+      opacity: 0;
+      visibility: hidden;
+    }
+    a {
+      align-self: last baseline;
+      color: #ff9a00;
+    }
+    a:visited {
+      color: #ff9a00;
+    }
+    a:hover {
+      color: #ff9a00;
+    }
+    @keyframes spin {
+      to {transform: rotate(360deg);}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="content">
+      <h1 id="top">Bringle!</h1>
+      <div id="imgbox">
+        <img id="img" src="" loading="lazy" />
+        <div id="loading">
+          <div id="loadingspinner"></div>
+          <p id="loadingtext">Getting a random frame...</p>
+        </div>
+      </div>
+      <br>
+      <input type="text" name="entry" id="entry" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" placeholder="Start entering a video title...">
+      <h1 id="streak" style="margin-bottom: 0;">Streak: 0 | Highest: 0</h1>
+    </div>
+    <a href="https://github.com/idiotforge/bringle">Source code</a>
+  </div>
+  <datalist id="videos">
+    {% for vid in videos %}
+      <option value="{{vid[0]}}"></option>
+    {% endfor %}
+  </datalist>
+  <script src="https://cdn.jsdelivr.net/npm/@tarekraafat/autocomplete.js@10.2.11/dist/autoComplete.min.js"></script>
+  <script>
+    const titleList = [...document.querySelectorAll('#videos option')].map((ele) => ele.value)
+    const img = document.getElementById('img')
+    const loading = document.getElementById('loading')
+    const streakText = document.getElementById('streak')
+    let title = ''
+    let streak = highest = 0
+    function getVideo() {
+      let request = new XMLHttpRequest();
+      request.open('GET', '/bringle/get_video', true);
+      request.onload = () => {
+        response = JSON.parse(request.responseText)
+        title = response.title
+        loading.style.visibility = 'hidden'
+        img.src = `data:image/jpeg;charset=utf-8;base64,${response.img}`
+      }
+      request.send()
+    }
+    const autoCompleteJS = new autoComplete({
+      selector: '#entry',
+      placeHolder: 'Start entering a video title...',
+      data: {
+        src: titleList
+      },
+      resultItem: {
+        highlight: true
+      },
+      threshold: 0,
+      resultsList: {
+        maxResults: undefined
+      },
+      events: {
+        input: {
+          focus: () => {
+            autoCompleteJS.start()
+          },
+          selection: (e) => {
+            autoCompleteJS.input.value = e.detail.selection.value
+          },
+          blur: () => {
+            if (!titleList.includes(autoCompleteJS.input.value)) {
+              autoCompleteJS.input.value = ""
+            }
+            autoCompleteJS.close()
+          },
+          keydown: (e) => {
+            if (e.key === 'Enter') {
+              if (autoCompleteJS.isOpen && autoCompleteJS.feedback.matches.length > 0) {
+                autoCompleteJS.input.value = autoCompleteJS.feedback.matches[0].value
+                autoCompleteJS.close()
+              }
+              else {
+                if (titleList.includes(autoCompleteJS.input.value)) {
+                  if (autoCompleteJS.input.value === title) {
+                    streak++
+                    if (streak > highest) {
+                      highest = streak
+                    }
+                  }
+                  else {
+                    streak = 0
+                  }
+                  streakText.textContent = `Streak: ${streak} | Highest: ${highest}`
+                  autoCompleteJS.input.value = ''
+                  loading.style.visibility = ''
+                  getVideo()
+                }
+              }
+            }
+          }
+        },
+      },
+    });
+    getVideo()
+  </script>
+</body>
+</html>
